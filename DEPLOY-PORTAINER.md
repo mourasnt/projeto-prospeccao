@@ -1,4 +1,4 @@
-# Publicar a Central no Portainer (servidor próprio com Traefik)
+﻿# Publicar a Central no Portainer (servidor próprio com Traefik)
 
 O código continua sendo o mesmo Worker. O container adiciona uma camada Node que roda
 esse código com **SQLite em arquivo** e **anexos em disco**, no lugar do D1 e do R2 do
@@ -94,7 +94,39 @@ Esqueceu a senha? Redefina e derrube as sessões:
 docker exec -it central-3zx node create-admin.mjs --reset --password "NovaSenha123"
 ```
 
-## 5. Backup e restauração
+## 5. Apontar o domínio na Cloudflare
+
+O `argos` e o `origin-a` já seguem o padrão da casa: registro **proxado** (nuvem
+laranja) apontando para o servidor onde o Traefik escuta. O `prospeccao` segue igual:
+
+1. No painel da Cloudflare, zona `3zx.com.br` → **DNS → Records → Add record**:
+   - Type: `A`
+   - Name: `prospeccao`
+   - IPv4: **o mesmo IP de origem** dos registros `argos`/`origin-a` (abra um deles na
+     tabela do Cloudflare e copie o IP)
+   - Proxy status: **Proxied** (nuvem laranja)
+   - TTL: Auto
+2. Confirme em **SSL/TLS → Overview** que o modo é **Full** ou **Full (strict)** —
+   nunca "Flexible": com Flexible o Traefik recebe `X-Forwarded-Proto: http` e o login
+   falha na verificação de origem.
+3. Propagação é rápida (TTL 300). Valide:
+
+   ```bash
+   nslookup prospeccao.3zx.com.br   # deve responder IPs da Cloudflare (104.26.x / 172.67.x)
+   ```
+
+   e abra `https://prospeccao.3zx.com.br/entrar`.
+
+### Se o tráfego entrar por Cloudflare Tunnel
+
+Se o `argos` for um CNAME para `<tunnel-id>.cfargotunnel.com` (visível na tabela de
+DNS), não crie registro A. Em vez disso, no Zero Trust:
+
+**Networks → Tunnels → seu túnel → Public Hostname → Add a public hostname**:
+- Subdomain: `prospeccao`, Domain: `3zx.com.br`
+- Service: o mesmo usado pelo `argos` (ex.: `http://traefik:80`)
+
+## 6. Backup e restauração
 
 Backup com o container parado (evita cópia inconsistente do SQLite):
 
@@ -116,14 +148,14 @@ docker start central-3zx
 
 O volume aparece no Portainer em **Volumes → central-3zx-data**.
 
-## 6. Atualizar o sistema
+## 7. Atualizar o sistema
 
 Depois de um novo push no GitHub, abra o stack no Portainer e use **Pull and redeploy**
 (ou `docker compose up -d --build` com SSH). Como o compose usa `pull_policy: build`, a
 imagem é recompilada com o código novo. O volume é preservado e as migrações novas rodam
 sozinhas no start.
 
-## 7. Se algo não funcionar
+## 8. Se algo não funcionar
 
 | Sintoma | Causa provável |
 |---|---|
@@ -141,7 +173,7 @@ Logs: **Portainer → Containers → central-3zx → Logs**.
 > Rode **uma única réplica**. SQLite é um arquivo local; duas instâncias no mesmo volume
 > brigam por escrita.
 
-## 8. Migrar dados antigos do Cloudflare (opcional)
+## 9. Migrar dados antigos do Cloudflare (opcional)
 
 Só faça isso se existirem cadastros reais na versão publicada. O export do D1 é SQLite:
 
