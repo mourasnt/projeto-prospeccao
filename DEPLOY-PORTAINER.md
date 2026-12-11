@@ -32,35 +32,35 @@ Traefik; se o seu Traefik não tiver um resolver padrão, acrescente esta label 
 - "traefik.http.routers.central-3zx.tls.certresolver=SEU_RESOLVER"
 ```
 
-## 2. Levar o código e gerar a imagem
+## 2. Criar o stack pelo repositório (build automático)
 
-### Opção A — com SSH (mais simples)
+O `docker-compose.yml` já traz `build: .` e `pull_policy: build`: o Portainer clona o
+código do GitHub, monta a imagem e sobe o container — e **recompila a cada
+"Pull and redeploy"**.
 
-Copie a pasta do projeto para o servidor (rsync, scp ou Git) e rode:
+No Portainer:
 
-```bash
-cd central-distribuicao
-docker build -t central-3zx:latest .
-```
-
-### Opção B — só pelo Portainer (sem SSH)
-
-No seu Windows, gere um pacote do contexto de build (sem os `.tar.gz` antigos):
-
-```powershell
-tar -czf central-3zx-build.tar.gz --exclude=dist --exclude=.git --exclude=independente --exclude="*.tar.gz" .
-```
-
-No Portainer: **Images → Build a new image → Upload**, envie o `central-3zx-build.tar.gz`
-e use a tag `central-3zx:latest`.
+1. **Stacks → Add stack**
+2. Build method: **Repository**
+3. Nome: `central-3zx`
+4. Repository URL: `https://github.com/mourasnt/projeto-prospeccao`
+5. Reference: `refs/heads/main`
+6. Compose path: `docker-compose.yml`
+7. Em **Environment variables**, preencha a tabela da seção 3
+8. **Deploy the stack**
 
 > O build baixa `node:24-alpine` do Docker Hub. Se o servidor não tiver internet, faça o
 > build em outra máquina e transfira com `docker save` / `docker load`.
 
-## 3. Criar o stack no Portainer
+### Alternativa com SSH
 
-**Stacks → Add stack**, nome `central-3zx`, método **Web editor**. Cole o conteúdo de
-`docker-compose.yml` e preencha as variáveis de ambiente do stack:
+```bash
+git clone https://github.com/mourasnt/projeto-prospeccao.git
+cd projeto-prospeccao
+docker compose --env-file .env up -d --build   # após criar o .env a partir do .env.example
+```
+
+## 3. Variáveis de ambiente do stack
 
 | Variável | Exemplo | Para quê |
 |---|---|---|
@@ -70,14 +70,8 @@ e use a tag `central-3zx:latest`.
 | `ADMIN_PASSWORD` | senha forte (8+) | idem |
 | `ADMIN_NAME` | `Gabriel Cesar` | nome exibido |
 
-Clique em **Deploy the stack**.
-
-Se preferir pela linha de comando:
-
-```bash
-cp .env.example .env      # edite os valores
-docker compose --env-file .env up -d
-```
+> Se o repositório virar privado, ative **Authentication** no stack do Portainer com um
+> token do GitHub (escopo `repo`).
 
 ## 4. Primeiro acesso
 
@@ -124,19 +118,18 @@ O volume aparece no Portainer em **Volumes → central-3zx-data**.
 
 ## 6. Atualizar o sistema
 
-```bash
-docker build -t central-3zx:latest .
-```
-
-No Portainer, abra o stack e use **Update the stack** (ou `docker compose up -d`).
-O volume é preservado e as migrações novas rodam sozinhas no start.
+Depois de um novo push no GitHub, abra o stack no Portainer e use **Pull and redeploy**
+(ou `docker compose up -d --build` com SSH). Como o compose usa `pull_policy: build`, a
+imagem é recompilada com o código novo. O volume é preservado e as migrações novas rodam
+sozinhas no start.
 
 ## 7. Se algo não funcionar
 
 | Sintoma | Causa provável |
 |---|---|
 | 404 do Traefik | `CENTRAL_HOST` diferente, container fora da rede do Traefik ou `traefik.enable` desligado |
-| `pull access denied for central-3zx` | a imagem ainda não existe no servidor: faça **Images → Build a new image** (upload do `central-3zx-build.tar.gz`) ou `docker build -t central-3zx:latest .` antes de subir o stack |
+| `pull access denied for central-3zx` | o stack foi criado por **Web editor** sem imagem no servidor; use o método **Repository** (seção 2), que constrói a imagem |
+| erro em `pull_policy: build` | docker compose antigo no servidor: remova a linha `pull_policy: build` e use **Pull and redeploy**/`up -d --build` manualmente, ou atualize o Docker |
 | 502 Bad Gateway | rede `TRAEFIK_NETWORK` errada ou container não iniciou (veja os logs no Portainer) |
 | Certificado não emitido | DNS ainda não aponta para o servidor ou o Traefik não tem resolver padrão (adicione a label `tls.certresolver`) |
 | Login volta para `/entrar` | acesso por HTTP: o cookie é `Secure` e o navegador descarta. Use HTTPS; se houver outro proxy antes do Traefik, garanta `X-Forwarded-Proto` |

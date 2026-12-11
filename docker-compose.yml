@@ -1,6 +1,8 @@
 services:
   central:
     image: ${CENTRAL_IMAGE:-central-3zx:latest}
+    build: .
+    pull_policy: build
     container_name: central-3zx
     restart: unless-stopped
     environment:
