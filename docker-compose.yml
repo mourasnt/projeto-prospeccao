@@ -13,20 +13,20 @@ services:
     volumes:
       - central_data:/data
     networks:
-      - traefik
+      - proxy
     labels:
-      - traefik.enable=true
-      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
-      - traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST}`)
-      - traefik.http.routers.central-3zx.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}
-      - traefik.http.routers.central-3zx.tls=true
-      - traefik.http.routers.central-3zx.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
-      - traefik.http.routers.central-3zx.service=central-3zx
-      - traefik.http.services.central-3zx.loadbalancer.server.port=8080
-      - traefik.http.routers.central-3zx-http.rule=Host(`${CENTRAL_HOST}`)
-      - traefik.http.routers.central-3zx-http.entrypoints=${TRAEFIK_ENTRYPOINT_HTTP:-web}
-      - traefik.http.routers.central-3zx-http.middlewares=central-3zx-redirect
-      - traefik.http.middlewares.central-3zx-redirect.redirectscheme.scheme=https
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-proxy}"
+
+      # --- Roteador principal ---
+      - "traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST:?CENTRAL_HOST is required}`)"
+      - "traefik.http.routers.central-3zx.entrypoints=websecure"
+      - "traefik.http.routers.central-3zx.tls=true"
+      - "traefik.http.routers.central-3zx.service=central-3zx"
+      - "traefik.http.routers.central-3zx.priority=10"
+
+      # --- Serviço ---
+      - "traefik.http.services.central-3zx.loadbalancer.server.port=8080"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -39,6 +39,6 @@ volumes:
     name: central-3zx-data
 
 networks:
-  traefik:
+  proxy:
     external: true
-    name: ${TRAEFIK_NETWORK:-traefik}
+    name: ${TRAEFIK_NETWORK:-proxy}

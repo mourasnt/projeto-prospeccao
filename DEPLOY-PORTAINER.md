@@ -21,13 +21,16 @@ No servidor você precisa de:
 Descubra os nomes usados pelo seu Traefik:
 
 ```bash
-docker network ls                                  # rede do Traefik, ex.: traefik
-docker inspect <container-do-traefik> --format '{{json .Config.Labels}}'
+docker network ls       # no seu caso, a rede se chama proxy
 ```
 
-No arquivo estático do Traefik, confira `entryPoints` (`web`, `websecure`) e
-`certificatesResolvers` (normalmente `letsencrypt`). Ajuste depois pelas variáveis do
-stack, sem editar código.
+O stack já vem no padrão do `argos-prod`: rede externa `proxy`, entrypoint `websecure`,
+`tls=true` e prioridade 10. O certificado usa o resolver de certificado **padrão** do
+Traefik; se o seu Traefik não tiver um resolver padrão, acrescente esta label ao serviço:
+
+```yaml
+- "traefik.http.routers.central-3zx.tls.certresolver=SEU_RESOLVER"
+```
 
 ## 2. Levar o código e gerar a imagem
 
@@ -61,11 +64,8 @@ e use a tag `central-3zx:latest`.
 
 | Variável | Exemplo | Para quê |
 |---|---|---|
-| `CENTRAL_HOST` | `central.seudominio.com.br` | domínio público (obrigatório) |
-| `TRAEFIK_NETWORK` | `traefik` | rede externa onde o Traefik escuta |
-| `TRAEFIK_ENTRYPOINT_HTTPS` | `websecure` | entrypoint TLS |
-| `TRAEFIK_ENTRYPOINT_HTTP` | `web` | entrypoint HTTP (redireciona para HTTPS) |
-| `TRAEFIK_CERTRESOLVER` | `letsencrypt` | resolver de certificado do Traefik |
+| `CENTRAL_HOST` | `prospeccao.3zx.com.br` | domínio público (obrigatório) |
+| `TRAEFIK_NETWORK` | `proxy` | rede externa onde o Traefik escuta |
 | `ADMIN_EMAIL` | seu e-mail | cria o primeiro administrador |
 | `ADMIN_PASSWORD` | senha forte (8+) | idem |
 | `ADMIN_NAME` | `Gabriel Cesar` | nome exibido |
@@ -137,7 +137,7 @@ O volume é preservado e as migrações novas rodam sozinhas no start.
 |---|---|
 | 404 do Traefik | `CENTRAL_HOST` diferente, container fora da rede do Traefik ou `traefik.enable` desligado |
 | 502 Bad Gateway | rede `TRAEFIK_NETWORK` errada ou container não iniciou (veja os logs no Portainer) |
-| Certificado não emitido | DNS ainda não aponta para o servidor, entrypoint/resolver com nome diferente |
+| Certificado não emitido | DNS ainda não aponta para o servidor ou o Traefik não tem resolver padrão (adicione a label `tls.certresolver`) |
 | Login volta para `/entrar` | acesso por HTTP: o cookie é `Secure` e o navegador descarta. Use HTTPS; se houver outro proxy antes do Traefik, garanta `X-Forwarded-Proto` |
 | "Muitas tentativas" | limite de 15 minutos por e-mail/IP (IP vem de `X-Forwarded-For`) |
 | Erro ao enviar anexo | volume sem permissão de escrita (o container roda como usuário `node`) |
