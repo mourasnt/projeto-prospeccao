@@ -1,14 +1,27 @@
+# Deploy via Portainer (Stacks → Repository), igual ao dash-distribuicao:
+# o Portainer clona o repo e faz o build local. Sem `image:` de propósito —
+# com `image:` o Portainer tenta `compose pull` e falha (imagem não está em registry).
+#
+# Ingress via Traefik compartilhado (rede proxy), no padrão do dash:
+#   Host(origin-a.3zx.com.br) + PathPrefix(/prospeccao) + stripprefix
+# O app roda em  https://prospeccao.3zx.com.br/prospeccao/  (LB → pool origin-a).
+#
+# Variáveis do stack (Portainer → Environment variables):
+#   CENTRAL_HOST   → host que chega no Traefik (default: origin-a.3zx.com.br)
+#   CENTRAL_PATH   → subcaminho (default: /prospeccao)
+#   TRAEFIK_NETWORK→ rede externa do Traefik (default: proxy)
 services:
   central:
-    image: ${CENTRAL_IMAGE:-central-3zx:latest}
-    build: .
-    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: central-3zx
     restart: unless-stopped
     environment:
       PORT: "8080"
       DATA_DIR: /data
       TRUST_PROXY: "1"
+      BASE_PATH: ${CENTRAL_PATH:-/prospeccao}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Administrador}
@@ -20,12 +33,19 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=${TRAEFIK_NETWORK:-proxy}"
 
-      # --- Roteador principal ---
-      - "traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST:?CENTRAL_HOST is required}`)"
+      # --- Roteador principal (padrão dash-distribuicao) ---
+      - "traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST:-origin-a.3zx.com.br}`) && PathPrefix(`${CENTRAL_PATH:-/prospeccao}`)"
       - "traefik.http.routers.central-3zx.entrypoints=websecure"
       - "traefik.http.routers.central-3zx.tls=true"
       - "traefik.http.routers.central-3zx.service=central-3zx"
-      - "traefik.http.routers.central-3zx.priority=10"
+      - "traefik.http.routers.central-3zx.priority=200"
+      # Anexa os middlewares AO router (sem isto o prefixo não é removido → 404).
+      - "traefik.http.routers.central-3zx.middlewares=central-slash@docker,central-strip@docker"
+      # Garante barra final em /prospeccao.
+      - "traefik.http.middlewares.central-slash.redirectregex.regex=^(https?://[^/]+)(${CENTRAL_PATH:-/prospeccao})$$"
+      - "traefik.http.middlewares.central-slash.redirectregex.replacement=$$1$$2/"
+      # Remove /prospeccao antes de encaminhar (app vê /, /entrar, /api/*…).
+      - "traefik.http.middlewares.central-strip.stripprefix.prefixes=${CENTRAL_PATH:-/prospeccao}"
 
       # --- Serviço ---
       - "traefik.http.services.central-3zx.loadbalancer.server.port=8080"
@@ -41,6 +61,8 @@ volumes:
     name: central-3zx-data
 
 networks:
+  # Rede externa compartilhada onde o Traefik (fora desta stack) escuta.
+  # Deve existir previamente: docker network create proxy
   proxy:
-    external: true
     name: ${TRAEFIK_NETWORK:-proxy}
+    external: true

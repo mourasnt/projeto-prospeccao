@@ -87,6 +87,39 @@ test('servidor próprio autentica o administrador, bloqueia origem externa e rec
   }
 });
 
+test('publicação em subcaminho reescreve links, redirects e preserva binários', async () => {
+  const { app, dataDir } = await boot({ basePath: '/prospeccao' });
+  try {
+    const cookie = await login(app.url);
+
+    let response = await fetch(app.url + '/entrar');
+    const loginHtml = await response.text();
+    assert.match(loginHtml, /="\/prospeccao\/logo-3zx\.png/);
+    assert.match(loginHtml, /'\/prospeccao\/api\//);
+
+    response = await fetch(app.url + '/', { redirect: 'manual' });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), app.url + '/prospeccao/entrar');
+
+    response = await json(app.url, '/api/motoristas', 'GET', undefined, cookie);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), []);
+
+    response = await fetch(app.url + '/logo-3zx.png');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    const logo = new Uint8Array(await response.arrayBuffer());
+    assert.equal(logo[0], 137);
+    assert.equal(logo[1], 80);
+
+    response = await json(app.url, '/api/inscricao', 'POST', valid);
+    assert.equal(response.status, 201);
+  } finally {
+    await app.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('anexos são gravados no disco e sobrevivem ao reinício do container', async () => {
   const { app, dataDir } = await boot();
   const pdf = new TextEncoder().encode('%PDF-1.4\nDocumento de teste\n%%EOF');

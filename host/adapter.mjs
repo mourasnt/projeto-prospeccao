@@ -40,6 +40,37 @@ export function webRequest(req, { trustProxy = true } = {}) {
   return new Request(url, init);
 }
 
+/**
+ * Publicação em subcaminho (padrão dash-distribuicao: Host + PathPrefix + stripprefix).
+ * O Traefik remove o prefixo antes do container; aqui reescrevemos o que volta:
+ * redirects (Location), o HTML embutido e as URLs de download em JSON.
+ */
+export async function applyBasePath(response, basePath, origin = '') {
+  if (!basePath) return response;
+
+  const headers = new Headers(response.headers);
+  const location = headers.get('location');
+  let path = null;
+  if (location && location.startsWith('/')) path = location;
+  else if (location && origin && location.startsWith(origin + '/')) path = location.slice(origin.length);
+  if (path && !path.startsWith(basePath)) headers.set('location', origin + basePath + path);
+
+  const type = (headers.get('content-type') || '').toLowerCase();
+  if (type.startsWith('text/html')) {
+    let body = await response.text();
+    body = body.split('"/').join(`"${basePath}/`).split("'/").join(`'${basePath}/`);
+    headers.set('content-length', String(Buffer.byteLength(body)));
+    return new Response(body, { status: response.status, headers });
+  }
+  if (type.startsWith('application/json')) {
+    let body = await response.text();
+    body = body.split('"/api/documentos/').join(`"${basePath}/api/documentos/`);
+    headers.set('content-length', String(Buffer.byteLength(body)));
+    return new Response(body, { status: response.status, headers });
+  }
+  return new Response(response.body, { status: response.status, headers });
+}
+
 export function writeResponse(res, response, method = 'GET') {
   const headers = {};
   for (const [name, value] of response.headers) {

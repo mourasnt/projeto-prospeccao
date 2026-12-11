@@ -64,7 +64,8 @@ docker compose --env-file .env up -d --build   # após criar o .env a partir do 
 
 | Variável | Exemplo | Para quê |
 |---|---|---|
-| `CENTRAL_HOST` | `prospeccao.3zx.com.br` | domínio público (obrigatório) |
+| `CENTRAL_HOST` | `origin-a.3zx.com.br` | host que chega no Traefik (igual ao dash) |
+| `CENTRAL_PATH` | `/prospeccao` | subcaminho público |
 | `TRAEFIK_NETWORK` | `proxy` | rede externa onde o Traefik escuta |
 | `ADMIN_EMAIL` | seu e-mail | cria o primeiro administrador |
 | `ADMIN_PASSWORD` | senha forte (8+) | idem |
@@ -75,7 +76,7 @@ docker compose --env-file .env up -d --build   # após criar o .env a partir do 
 
 ## 4. Primeiro acesso
 
-1. Abra `https://SEU_DOMINIO/entrar`.
+1. Abra `https://prospeccao.3zx.com.br/prospeccao/entrar`.
 2. Entre com `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
 3. Troque a senha em **Alterar senha** (`/alterar-senha`).
 4. Remova `ADMIN_PASSWORD` das variáveis do stack e clique em **Update the stack**.
@@ -94,37 +95,34 @@ Esqueceu a senha? Redefina e derrube as sessões:
 docker exec -it central-3zx node create-admin.mjs --reset --password "NovaSenha123"
 ```
 
-## 5. Apontar o domínio na Cloudflare
+## 5. Apontar o domínio na Cloudflare (Load Balancer, igual ao dash)
 
-O `argos` e o `origin-a` já seguem o padrão da casa: registro **proxado** (nuvem
-laranja) apontando para o servidor onde o Traefik escuta. O `prospeccao` segue igual:
+O dash usa: **Load Balancer** com hostname `distribuicao.3zx.com.br` → pool cuja origem
+é `origin-a.3zx.com.br` (o servidor onde o Traefik escuta). A Central segue o mesmo
+modelo, em outro hostname e outro caminho:
 
-1. No painel da Cloudflare, zona `3zx.com.br` → **DNS → Records → Add record**:
-   - Type: `A`
-   - Name: `prospeccao`
-   - IPv4: **o mesmo IP de origem** dos registros `argos`/`origin-a` (abra um deles na
-     tabela do Cloudflare e copie o IP)
-   - Proxy status: **Proxied** (nuvem laranja)
-   - TTL: Auto
+1. No painel da Cloudflare → **Traffic → Load Balancing → Load balancers → Create**:
+   - Load balancer hostname: `prospeccao.3zx.com.br`
+   - Pool: **o mesmo pool do dash** (origem `origin-a.3zx.com.br`)
+   - Demais opções: copie do load balancer do dash (monitor, TTL, sessão).
 2. Confirme em **SSL/TLS → Overview** que o modo é **Full** ou **Full (strict)** —
    nunca "Flexible": com Flexible o Traefik recebe `X-Forwarded-Proto: http` e o login
    falha na verificação de origem.
-3. Propagação é rápida (TTL 300). Valide:
+3. A URL pública da Central fica:
 
-   ```bash
-   nslookup prospeccao.3zx.com.br   # deve responder IPs da Cloudflare (104.26.x / 172.67.x)
+   ```
+   https://prospeccao.3zx.com.br/prospeccao/
    ```
 
-   e abra `https://prospeccao.3zx.com.br/entrar`.
+   O Traefik roteia por `Host(origin-a.3zx.com.br) + PathPrefix(/prospeccao)` e remove o
+   prefixo antes do container (mesmo mecanismo do dash em `/distribuicao`).
+4. Valide abrindo a URL acima em navegador comum — o `curl` recebe o desafio
+   "Just a moment..." do Cloudflare e não passa (esperado).
 
-### Se o tráfego entrar por Cloudflare Tunnel
-
-Se o `argos` for um CNAME para `<tunnel-id>.cfargotunnel.com` (visível na tabela de
-DNS), não crie registro A. Em vez disso, no Zero Trust:
-
-**Networks → Tunnels → seu túnel → Public Hostname → Add a public hostname**:
-- Subdomain: `prospeccao`, Domain: `3zx.com.br`
-- Service: o mesmo usado pelo `argos` (ex.: `http://traefik:80`)
+> Se um dia o acesso mudar para subdomínio próprio (DNS `A` proxado direto para o
+> servidor), basta alterar `CENTRAL_HOST`/`CENTRAL_PATH` no stack: com
+> `CENTRAL_PATH=/` e `CENTRAL_HOST=prospeccao.3zx.com.br` o app volta a responder na
+> raiz do subdomínio.
 
 ## 6. Backup e restauração
 
@@ -159,6 +157,7 @@ sozinhas no start.
 
 | Sintoma | Causa provável |
 |---|---|
+| 404 / "Host Error" no acesso | host ou caminho fora da regra: o LB precisa enviar `Host=origin-a.3zx.com.br` e a URL precisa conter `/prospeccao`; confira `CENTRAL_HOST` e `CENTRAL_PATH` do stack |
 | 404 do Traefik | `CENTRAL_HOST` diferente, container fora da rede do Traefik ou `traefik.enable` desligado |
 | `pull access denied for central-3zx` | o stack foi criado por **Web editor** sem imagem no servidor; use o método **Repository** (seção 2), que constrói a imagem |
 | erro em `pull_policy: build` | docker compose antigo no servidor: remova a linha `pull_policy: build` e use **Pull and redeploy**/`up -d --build` manualmente, ou atualize o Docker |

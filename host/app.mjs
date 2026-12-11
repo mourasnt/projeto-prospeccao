@@ -5,7 +5,7 @@ import { createD1 } from './d1.mjs';
 import { createBucket } from './bucket.mjs';
 import { migrate } from './migrate.mjs';
 import { ensureAdmin } from './admin.mjs';
-import { webRequest, writeResponse } from './adapter.mjs';
+import { webRequest, writeResponse, applyBasePath } from './adapter.mjs';
 
 export async function startServer({
   dataDir,
@@ -14,10 +14,14 @@ export async function startServer({
   adminEmail = process.env.ADMIN_EMAIL,
   adminPassword = process.env.ADMIN_PASSWORD,
   adminName = process.env.ADMIN_NAME,
+  basePath = process.env.BASE_PATH || '',
   trustProxy = process.env.TRUST_PROXY !== '0',
   workerPath
 } = {}) {
   if (!dataDir) throw new Error('dataDir é obrigatório.');
+  if (basePath && (!basePath.startsWith('/') || basePath.endsWith('/'))) {
+    throw new Error('BASE_PATH deve começar com "/" e não terminar com "/" (ex.: /prospeccao).');
+  }
 
   await mkdir(dataDir, { recursive: true });
   const { DB, sqlite } = createD1(join(dataDir, 'central.db'));
@@ -40,7 +44,7 @@ export async function startServer({
     try {
       const request = webRequest(req, { trustProxy });
       const response = await worker.fetch(request, env, context);
-      writeResponse(res, response, request.method);
+      writeResponse(res, await applyBasePath(response, basePath, request.url ? new URL(request.url).origin : ''), request.method);
     } catch (error) {
       console.error('Falha ao processar', req.url, error);
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
