@@ -1,0 +1,15 @@
+import {readFile,writeFile} from 'node:fs/promises';
+const path='worker/ui.html';let h=await readFile(path,'utf8');
+h=h.replace('<th>Etapas</th>','<th>Login 3ZX</th><th>Aplicativo</th><th>Seguro</th><th>Exame toxicológico</th><th>Treinamento</th>');
+h=h.replace("'<td>'+badge(d.status)","'<td>'+badge(d.status)");
+h=h.replace("Object.keys(stages).filter(k=>d[k]==='CONCLUIDO').length+'/5 concluídas'","Object.keys(stages).filter(k=>d[k]==='CONCLUIDO').length+'/5 concluídas'");
+const old="<td>'+Object.keys(stages).filter(k=>d[k]==='CONCLUIDO').length+'/5 concluídas</td>";
+const next="'+Object.entries(stages).map(([k,label])=>'<td><select class=\"stage-control '+(d[k]==='CONCLUIDO'?'done':'')+'\" data-stage=\"'+k+'\" data-driver=\"'+esc(d.id)+'\" aria-label=\"'+esc(label+' de '+d.nome)+'\">'+statuses.map(s=>'<option value=\"'+s+'\" '+((d[k]||'PENDENTE')===s?'selected':'')+'>'+s+'</option>').join('')+'</select></td>').join('')+'";
+if(!h.includes(old))throw Error('Trecho de etapas não encontrado');h=h.replace(old,next);
+h=h.replaceAll('colspan="6"','colspan="10"');
+h=h.replace('</style>','.stage-control{font-size:11px;min-width:133px;border-color:#e5d4ad;background:#fff9ec;color:#9a6b14;padding:9px}.stage-control.done{background:#e7f6ef;border-color:#bfe4d2;color:#167953}td:has(.stage-control){padding:12px 8px}th{white-space:nowrap}.table-wrap{max-height:70vh}thead{position:sticky;top:0;z-index:1}</style>');
+h=h.replace('<div class="table-wrap">','<p style="font-size:12px;margin:0;padding:0 24px 16px;color:#527c73">Altere as etapas diretamente na tabela. Cada alteração é salva automaticamente. Deslize a tabela para ver todas as etapas.</p><div class="table-wrap">');
+const anchor="$('rows').onclick=e=>";
+const handler="$('rows').addEventListener('change',async e=>{const el=e.target.closest('[data-stage]');if(!el)return;const d=records.find(r=>r.id===el.dataset.driver),k=el.dataset.stage,previous=d[k]||'PENDENTE';el.disabled=true;try{await api('/api/motoristas/'+d.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({[k]:el.value})});d[k]=el.value;el.classList.toggle('done',el.value==='CONCLUIDO');toast(stages[k]+' atualizado e salvo.')}catch(err){el.value=previous;toast(err.message)}finally{el.disabled=false}});";
+h=h.replace(anchor,handler+anchor);
+await writeFile(path,h);

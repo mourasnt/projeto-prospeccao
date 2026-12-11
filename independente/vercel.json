@@ -1,0 +1,31 @@
+{
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/server"
+    },
+    {
+      "source": "/cadastro",
+      "destination": "/api/server"
+    },
+    {
+      "source": "/entrar",
+      "destination": "/api/server"
+    },
+    {
+      "source": "/sair",
+      "destination": "/api/server"
+    },
+    {
+      "source": "/",
+      "destination": "/api/server"
+    }
+  ],
+  "functions": {
+    "api/server.js": {
+      "includeFiles": "ui.html"
+    }
+  }
+}

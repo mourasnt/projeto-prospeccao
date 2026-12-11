@@ -1,0 +1,17 @@
+.git
+.gitignore
+dist
+node_modules
+*.tar.gz
+*.zip
+independente
+public
+index.html
+enhance.mjs
+dashboard.test.mjs
+test.mjs
+host.test.mjs
+README.md
+DEPLOY-PORTAINER.md
+.env
+.env.*

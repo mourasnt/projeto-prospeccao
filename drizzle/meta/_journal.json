@@ -1,0 +1,1 @@
+{"version":"7","dialect":"sqlite","entries":[{"idx":0,"version":"6","when":1795700000000,"tag":"0000_drivers","breakpoints":true},{"idx":1,"version":"6","when":1796910000000,"tag":"0001_fresh_start_auth","breakpoints":true},{"idx":2,"version":"6","when":1796911000000,"tag":"0002_registration_documents","breakpoints":true}]}

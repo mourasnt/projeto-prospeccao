@@ -1,0 +1,44 @@
+services:
+  central:
+    image: ${CENTRAL_IMAGE:-central-3zx:latest}
+    container_name: central-3zx
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      DATA_DIR: /data
+      TRUST_PROXY: "1"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+    volumes:
+      - central_data:/data
+    networks:
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST}`)
+      - traefik.http.routers.central-3zx.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}
+      - traefik.http.routers.central-3zx.tls=true
+      - traefik.http.routers.central-3zx.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.central-3zx.service=central-3zx
+      - traefik.http.services.central-3zx.loadbalancer.server.port=8080
+      - traefik.http.routers.central-3zx-http.rule=Host(`${CENTRAL_HOST}`)
+      - traefik.http.routers.central-3zx-http.entrypoints=${TRAEFIK_ENTRYPOINT_HTTP:-web}
+      - traefik.http.routers.central-3zx-http.middlewares=central-3zx-redirect
+      - traefik.http.middlewares.central-3zx-redirect.redirectscheme.scheme=https
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  central_data:
+    name: central-3zx-data
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

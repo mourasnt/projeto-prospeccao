@@ -1,0 +1,1 @@
+{"name":"central-distribuicao","private":true,"type":"module","scripts":{"build":"node build.mjs","start":"node server.mjs","test":"node --test test.mjs","test:host":"node build.mjs && node --test host.test.mjs","test:all":"node build.mjs && node --test test.mjs dashboard.test.mjs host.test.mjs"}}
