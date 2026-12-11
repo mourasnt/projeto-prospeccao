@@ -136,6 +136,7 @@ O volume é preservado e as migrações novas rodam sozinhas no start.
 | Sintoma | Causa provável |
 |---|---|
 | 404 do Traefik | `CENTRAL_HOST` diferente, container fora da rede do Traefik ou `traefik.enable` desligado |
+| `pull access denied for central-3zx` | a imagem ainda não existe no servidor: faça **Images → Build a new image** (upload do `central-3zx-build.tar.gz`) ou `docker build -t central-3zx:latest .` antes de subir o stack |
 | 502 Bad Gateway | rede `TRAEFIK_NETWORK` errada ou container não iniciou (veja os logs no Portainer) |
 | Certificado não emitido | DNS ainda não aponta para o servidor ou o Traefik não tem resolver padrão (adicione a label `tls.certresolver`) |
 | Login volta para `/entrar` | acesso por HTTP: o cookie é `Secure` e o navegador descarta. Use HTTPS; se houver outro proxy antes do Traefik, garanta `X-Forwarded-Proto` |
