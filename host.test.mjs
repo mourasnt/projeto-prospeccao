@@ -114,6 +114,32 @@ test('publicação em subcaminho reescreve links, redirects e preserva binários
 
     response = await json(app.url, '/api/inscricao', 'POST', valid);
     assert.equal(response.status, 201);
+
+    // O rewriter de HTML não pode tocar em literais que só começam com "/"
+    // (ex.: ...+'/documentos'), senão o download de anexos quebra.
+    response = await fetch(app.url + '/', { headers: { cookie } });
+    const appHtml = await response.text();
+    assert.match(appHtml, /api\('\/prospeccao\/api\/motoristas\/'\+encodeURIComponent\(id\)\+'\/documentos'\)/);
+  } finally {
+    await app.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('proxy que troca o Host: PUBLIC_ORIGIN mantém a checagem de origem e os redirects', async () => {
+  const { app, dataDir } = await boot({ publicOrigin: 'https://prospeccao.3zx.com.br' });
+  const proxyHeaders = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'origin-a.3zx.com.br' };
+  try {
+    let response = await fetch(app.url + '/api/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://prospeccao.3zx.com.br', ...proxyHeaders },
+      body: JSON.stringify({ email: admin.email, password: admin.password })
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+
+    response = await fetch(app.url + '/', { redirect: 'manual', headers: proxyHeaders });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), 'https://prospeccao.3zx.com.br/entrar');
   } finally {
     await app.close();
     await rm(dataDir, { recursive: true, force: true });

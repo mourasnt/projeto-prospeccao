@@ -15,12 +15,21 @@ export async function startServer({
   adminPassword = process.env.ADMIN_PASSWORD,
   adminName = process.env.ADMIN_NAME,
   basePath = process.env.BASE_PATH || '',
+  publicOrigin = process.env.PUBLIC_ORIGIN || '',
   trustProxy = process.env.TRUST_PROXY !== '0',
   workerPath
 } = {}) {
   if (!dataDir) throw new Error('dataDir é obrigatório.');
   if (basePath && (!basePath.startsWith('/') || basePath.endsWith('/'))) {
     throw new Error('BASE_PATH deve começar com "/" e não terminar com "/" (ex.: /prospeccao).');
+  }
+  if (publicOrigin) {
+    let parsed;
+    try { parsed = new URL(publicOrigin); } catch { parsed = null; }
+    if (!parsed || !/^https?:$/.test(parsed.protocol) || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      throw new Error('PUBLIC_ORIGIN deve ser uma origem http(s) sem caminho (ex.: https://prospeccao.3zx.com.br).');
+    }
+    publicOrigin = parsed.origin;
   }
 
   await mkdir(dataDir, { recursive: true });
@@ -42,9 +51,9 @@ export async function startServer({
       return;
     }
     try {
-      const request = webRequest(req, { trustProxy });
+      const request = webRequest(req, { trustProxy, publicOrigin });
       const response = await worker.fetch(request, env, context);
-      writeResponse(res, await applyBasePath(response, basePath, request.url ? new URL(request.url).origin : ''), request.method);
+      writeResponse(res, await applyBasePath(response, basePath, new URL(request.url).origin), request.method);
     } catch (error) {
       console.error('Falha ao processar', req.url, error);
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });

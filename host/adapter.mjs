@@ -12,12 +12,15 @@ const first = value => Array.isArray(value) ? value[0] : value?.split(',')[0]?.t
  * Atrás do Traefik, o endereço público vem de X-Forwarded-* para que as
  * verificações de Origin e os redirects usem https://dominio corretamente.
  */
-export function webRequest(req, { trustProxy = true } = {}) {
+export function webRequest(req, { trustProxy = true, publicOrigin = '' } = {}) {
   const forwardedProto = first(req.headers['x-forwarded-proto']);
   const forwardedHost = first(req.headers['x-forwarded-host']);
   const protocol = (trustProxy && forwardedProto) || 'http';
   const host = (trustProxy && forwardedHost) || req.headers.host || 'localhost';
-  const url = new URL(req.url || '/', `${protocol}://${host}`);
+  // PUBLIC_ORIGIN: quando o proxy (LB/túnel) troca o Host, o endereço público
+  // continua sendo o do navegador — é ele que a checagem de Origin e os
+  // redirects precisam usar.
+  const url = new URL(req.url || '/', publicOrigin || `${protocol}://${host}`);
 
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
@@ -41,6 +44,23 @@ export function webRequest(req, { trustProxy = true } = {}) {
 }
 
 /**
+ * Caminhos internos que podem aparecer em strings do HTML ("/api/...", '/entrar').
+ * A reescrita é feita por prefixo conhecido de propósito: um replace genérico de
+ * `'/'` corromperia expressões como `'/api/motoristas/'+id+'/documentos'`.
+ */
+const IN_APP_PATHS = [
+  'api/', 'entrar', 'cadastro', 'usuarios', 'alterar-senha', 'sair', 'primeiro-acesso', 'logo-3zx.png'
+];
+
+function prefixHtml(html, basePath) {
+  let out = html;
+  for (const path of IN_APP_PATHS) {
+    out = out.split(`"/${path}`).join(`"${basePath}/${path}`).split(`'/${path}`).join(`'${basePath}/${path}`);
+  }
+  return out;
+}
+
+/**
  * Publicação em subcaminho (padrão dash-distribuicao: Host + PathPrefix + stripprefix).
  * O Traefik remove o prefixo antes do container; aqui reescrevemos o que volta:
  * redirects (Location), o HTML embutido e as URLs de download em JSON.
@@ -53,12 +73,11 @@ export async function applyBasePath(response, basePath, origin = '') {
   let path = null;
   if (location && location.startsWith('/')) path = location;
   else if (location && origin && location.startsWith(origin + '/')) path = location.slice(origin.length);
-  if (path && !path.startsWith(basePath)) headers.set('location', origin + basePath + path);
+  if (path && !path.startsWith(basePath + '/') && path !== basePath) headers.set('location', origin + basePath + path);
 
   const type = (headers.get('content-type') || '').toLowerCase();
   if (type.startsWith('text/html')) {
-    let body = await response.text();
-    body = body.split('"/').join(`"${basePath}/`).split("'/").join(`'${basePath}/`);
+    const body = prefixHtml(await response.text(), basePath);
     headers.set('content-length', String(Buffer.byteLength(body)));
     return new Response(body, { status: response.status, headers });
   }

@@ -2,14 +2,18 @@
 # o Portainer clona o repo e faz o build local. Sem `image:` de propósito —
 # com `image:` o Portainer tenta `compose pull` e falha (imagem não está em registry).
 #
-# Ingress via Traefik compartilhado (rede proxy), no padrão do dash:
-#   Host(origin-a.3zx.com.br) + PathPrefix(/prospeccao) + stripprefix
-# O app roda em  https://prospeccao.3zx.com.br/prospeccao/  (LB → pool origin-a).
+# Ingress via Traefik compartilhado (rede proxy), roteando pelo HOST público:
+#   https://prospeccao.3zx.com.br/entrar
+# O nome que chega no Traefik é o do hostname publicado no Cloudflare (túnel ou
+# Load Balancer). Não use override de Host: se o Traefik receber outro nome, o
+# roteador não casa e/ou o túnel responde "Host Error".
 #
 # Variáveis do stack (Portainer → Environment variables):
-#   CENTRAL_HOST   → host que chega no Traefik (default: origin-a.3zx.com.br)
-#   CENTRAL_PATH   → subcaminho (default: /prospeccao)
-#   TRAEFIK_NETWORK→ rede externa do Traefik (default: proxy)
+#   CENTRAL_HOST       → host que chega no Traefik (default: prospeccao.3zx.com.br)
+#   PUBLIC_ORIGIN      → URL pública (default: vazio = usa o Host recebido)
+#   TRAEFIK_NETWORK    → rede externa do Traefik (default: proxy)
+#   CENTRAL_PATH       → só para publicação em subcaminho (default: vazio). Se
+#                        preencher (ex.: /prospeccao), veja o bloco no fim do arquivo.
 services:
   central:
     build:
@@ -21,7 +25,8 @@ services:
       PORT: "8080"
       DATA_DIR: /data
       TRUST_PROXY: "1"
-      BASE_PATH: ${CENTRAL_PATH:-/prospeccao}
+      BASE_PATH: ${CENTRAL_PATH:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Administrador}
@@ -33,21 +38,15 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=${TRAEFIK_NETWORK:-proxy}"
 
-      # --- Roteador principal (padrão dash-distribuicao) ---
-      - "traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST:-origin-a.3zx.com.br}`) && PathPrefix(`${CENTRAL_PATH:-/prospeccao}`)"
+      # --- Roteador principal ---
+      # Prioridade acima de routers Host() genéricos de outras stacks no mesmo Traefik.
+      - "traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST:-prospeccao.3zx.com.br}`)"
       - "traefik.http.routers.central-3zx.entrypoints=websecure"
       - "traefik.http.routers.central-3zx.tls=true"
-      - "traefik.http.routers.central-3zx.service=central-3zx"
       - "traefik.http.routers.central-3zx.priority=200"
-      # Anexa os middlewares AO router (sem isto o prefixo não é removido → 404).
-      - "traefik.http.routers.central-3zx.middlewares=central-slash@docker,central-strip@docker"
-      # Garante barra final em /prospeccao.
-      - "traefik.http.middlewares.central-slash.redirectregex.regex=^(https?://[^/]+)(${CENTRAL_PATH:-/prospeccao})$$"
-      - "traefik.http.middlewares.central-slash.redirectregex.replacement=$$1$$2/"
-      # Remove /prospeccao antes de encaminhar (app vê /, /entrar, /api/*…).
-      - "traefik.http.middlewares.central-strip.stripprefix.prefixes=${CENTRAL_PATH:-/prospeccao}"
 
       # --- Serviço ---
+      - "traefik.http.routers.central-3zx.service=central-3zx"
       - "traefik.http.services.central-3zx.loadbalancer.server.port=8080"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -66,3 +65,20 @@ networks:
   proxy:
     name: ${TRAEFIK_NETWORK:-proxy}
     external: true
+
+# ---------------------------------------------------------------------------
+# Modo alternativo: publicar em subcaminho (padrão dash-distribuicao), ex.:
+#   https://origin-a.3zx.com.br/prospeccao/
+# Nesse caso troque o roteador acima por estas labels e defina
+# CENTRAL_HOST=origin-a.3zx.com.br, CENTRAL_PATH=/prospeccao e
+# PUBLIC_ORIGIN=https://prospeccao.3zx.com.br:
+#
+#   - "traefik.http.routers.central-3zx.rule=Host(`${CENTRAL_HOST}`) && PathPrefix(`${CENTRAL_PATH}`)"
+#   - "traefik.http.routers.central-3zx.middlewares=central-slash@docker,central-strip@docker"
+#   - "traefik.http.middlewares.central-slash.redirectregex.regex=^(https?://[^/]+)(${CENTRAL_PATH})$$"
+#   - "traefik.http.middlewares.central-slash.redirectregex.replacement=$$1$$2/"
+#   - "traefik.http.middlewares.central-strip.stripprefix.prefixes=${CENTRAL_PATH}"
+#
+# O app entende BASE_PATH (links, redirects e downloads) — não use este modo
+# junto com override de Host no Load Balancer.
+# ---------------------------------------------------------------------------
