@@ -83,3 +83,32 @@ test('relatório de ativos é privado, exporta todas as páginas e combina filtr
 });
 test('CSV escapa aspas, separadores e tentativas de fórmulas',async()=>{const env=await database(),admin=await setup(env),date='2026-12-10T12:00:00.000Z';const data={...valid,nome:'=SUM(1;2)',observacoes:'Texto "com aspas"; e separador',status:'CONCLUIDO',created_at:date};env.sqlite.prepare('INSERT INTO registrations (id,data,created_at) VALUES (?,?,?)').run('csv-safe',JSON.stringify(data),date);const response=await worker.fetch(req('/api/relatorios/motoristas-ativos','GET',undefined,{cookie:admin}),env),csv=await response.text();assert.ok(csv.includes("\"'=SUM(1;2)\""));assert.ok(!csv.includes('Texto ""com aspas""; e separador'))});
 test('status geral não aceita EM ANÁLISE e continua aceitando etapas em análise',async()=>{const env=await database(),admin=await setup(env);const created=await worker.fetch(req('/api/inscricao','POST',valid),env),id=(await created.json()).protocolo;assert.equal((await worker.fetch(req('/api/motoristas/'+id,'PATCH',{status:'EM ANÁLISE'},{cookie:admin}),env)).status,400);assert.equal((await worker.fetch(req('/api/motoristas/'+id,'PATCH',{app:'EM ANÁLISE'},{cookie:admin}),env)).status,200);const page=await(await worker.fetch(req('/cadastro'),env)).text();const statusFilter=page.match(/<select id="status"[\s\S]*?<\/select>/)[0];assert.doesNotMatch(statusFilter,/EM ANÁLISE/);assert.match(statusFilter,/DESISTIU/)});
+
+test('novas bases, Magalu, Toco e Truck são persistidos',async()=>{
+ const env=await database();await setup(env);
+ for(const base of ['Contagem','Cotia','Canoas','Brasilia','Lapa']){
+  const response=await worker.fetch(req('/api/inscricao','POST',{...valid,base,cliente:'Magalu',tipologia:base==='Cotia'?'TRUCK':'TOCO'}),env);
+  assert.equal(response.status,201);
+  const id=(await response.json()).protocolo;
+  const record=JSON.parse(env.sqlite.prepare('SELECT data FROM registrations WHERE id=?').get(id).data);
+  assert.equal(record.cliente,'MAGALU');assert.equal(record.base,base==='Brasilia'?'BRASÍLIA':base.toUpperCase());
+ }
+ const page=await (await worker.fetch(req('/cadastro'),env)).text();
+ assert.match(page,/<option>TOCO<\/option><option>TRUCK<\/option>/);
+ assert.doesNotMatch(page,/<option>CAMINHÃO<\/option>|<option>OUTRO<\/option>/);
+});
+
+test('relatório filtra cidade e período inclusivo no horário de Brasília',async()=>{
+ const env=await database(),admin=await setup(env);
+ const dates=['2026-12-10T02:59:59.999Z','2026-12-10T03:00:00.000Z','2026-12-11T02:59:59.999Z','2026-12-11T03:00:00.000Z'];
+ for(const [i,date] of dates.entries())env.sqlite.prepare('INSERT INTO registrations (id,data,created_at) VALUES (?,?,?)').run('periodo-'+i,JSON.stringify({...valid,nome:'Periodo '+i,base:'HORTOLÂNDIA',cliente:'AMAZON',modalidade:'FIRST MILE',status:'CONCLUIDO'}),date);
+ const get=query=>worker.fetch(req('/api/relatorios/motoristas-ativos?'+query,'GET',undefined,{cookie:admin}),env);
+ let response=await get('cidade=hortolandia&inicio=2026-12-10&fim=2026-12-10&cliente=AMAZON&modalidade=FIRST%20MILE');
+ assert.equal(response.status,200);assert.equal(response.headers.get('X-Report-Count'),'2');const csv=await response.text();assert.match(csv,/Periodo 1/);assert.match(csv,/Periodo 2/);assert.doesNotMatch(csv,/Periodo 0|Periodo 3/);
+ assert.equal((await get('cidade=OSASCO&inicio=2026-12-10')).status,404);
+ assert.equal((await get('inicio=2026-12-11&fim=2026-12-10')).status,400);
+ assert.equal((await get('inicio=2026-02-30')).status,400);
+ assert.equal((await get('inicio=invalid')).status,400);
+ response=await get('inicio=2026-12-11');assert.equal(response.headers.get('X-Report-Count'),'1');
+ response=await get('fim=2026-12-10');assert.equal(response.headers.get('X-Report-Count'),'3');
+});

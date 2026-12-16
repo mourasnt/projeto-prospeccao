@@ -39,3 +39,7 @@ O formulário recebe múltiplos PDFs, JPGs ou PNGs nas categorias CNH, CRLV, ANT
 Os arquivos ficam em R2 privado (binding BUCKET); os metadados ficam em registration_documents. A listagem e os downloads exigem sessão ativa da equipe. Os downloads usam Content-Disposition attachment, nosniff e cache desabilitado. As assinaturas e extensões dos arquivos são verificadas no servidor. A gravação do cadastro e dos metadados ocorre em lote atômico; falhas anteriores ao commit removem os objetos do envio.
 
 A migração 0002_registration_documents.sql adiciona somente a estrutura de metadados. Nenhum documento de teste é inserido na produção.
+
+## Relatório por período e cidade
+
+Em Motoristas concluídos, informe Data inicial e Data final antes de gerar o relatório. O período usa a data de cadastro no horário de Brasília e inclui todo o último dia. É possível informar apenas uma das datas ou deixar ambas vazias para exportar todos os períodos. O CSV combina cidade, cliente, modalidade e busca. O filtro de cidades também está disponível na lista de motoristas.

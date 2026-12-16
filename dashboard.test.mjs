@@ -59,11 +59,14 @@ for(const path of ['worker/ui.html','independente/ui.html']){
    for(const missing of ['login','app','treinamento']){const pending=vm.runInContext("hasPendingStages({status:'PENDENTE',login:'CONCLUIDO',app:'CONCLUIDO',treinamento:'CONCLUIDO',"+missing+":'PENDENTE'},['login','app','treinamento'])",context);assert.equal(pending,true)}
    vm.runInContext("records=[{status:'PENDENTE',login:'PENDENTE',app:'PENDENTE',treinamento:'PENDENTE',seguro:'CONCLUIDO',toxicologico:'CONCLUIDO'},{status:'EM ANÁLISE',login:'CONCLUIDO',app:'CONCLUIDO',treinamento:'CONCLUIDO',seguro:'PENDENTE',toxicologico:'CONCLUIDO'},{status:'PENDENTE',login:'PENDENTE',app:'PENDENTE',treinamento:'PENDENTE',seguro:'PENDENTE',toxicologico:'PENDENTE'},{status:'CONCLUIDO'},{status:'REPROVADO'}];renderOverview()",context);
    assert.equal(vm.runInContext("dashboardGroupCount('PENDENTE DE APP')",context),2);
-   assert.equal(vm.runInContext("dashboardGroupCount('AGUARDANDO SEGURO')",context),2);
+   assert.equal(vm.runInContext("dashboardGroupCount('AGUARDANDO SEGURO')",context),1);
    assert.equal(vm.runInContext("dashboardGroupCount('CONCLUIDO')",context),1);
    assert.equal(vm.runInContext("dashboardGroupCount('REPROVADO')",context),1);
-   assert.match(nodes.get('status-chart').innerHTML,/AGUARDANDO SEGURO<\/span><b>2<\/b>/);
+   assert.match(nodes.get('status-chart').innerHTML,/AGUARDANDO SEGURO<\/span><b>1<\/b>/);
    assert.doesNotMatch(nodes.get('status-chart').innerHTML,/Login 3ZX, Aplicativo ou Treinamento|EM ANÁLISE/);
+   vm.runInContext("records.push({status:'DESISTIU'},{status:'PENDENTE',login:'CONCLUIDO',app:'CONCLUIDO',treinamento:'CONCLUIDO',seguro:'CONCLUIDO',toxicologico:'CONCLUIDO'})",context);
+   assert.equal(vm.runInContext("['PENDENTE DE APP','AGUARDANDO SEGURO','CONCLUIDO','REPROVADO','DESISTIU'].reduce((sum,group)=>sum+dashboardGroupCount(group),0)===records.length",context),true);
+   assert.equal(vm.runInContext("records.every(d=>['PENDENTE DE APP','AGUARDANDO SEGURO','CONCLUIDO','REPROVADO','DESISTIU'].filter(group=>matchesDashboardGroup(d,group)).length===1)",context),true);
    for(const missing of ['seguro','toxicologico'])assert.equal(vm.runInContext("hasPendingStages({status:'PENDENTE',login:'PENDENTE',app:'PENDENTE',treinamento:'PENDENTE',seguro:'CONCLUIDO',toxicologico:'CONCLUIDO',"+missing+":'PENDENTE'},['seguro','toxicologico'])",context),true);
   }
  });
